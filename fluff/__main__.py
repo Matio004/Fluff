@@ -1,13 +1,10 @@
 import argparse
 import asyncio
-import json
-import os
 import sys
 from urllib import parse
-from typing import Collection, get_args
+from typing import Collection
 
 from httpx import AsyncClient
-from rich import print_json, print
 from rich.console import Console
 from rich.pager import Pager, SystemPager
 
@@ -73,19 +70,19 @@ async def main(args):
             method = 'get'
 
     if query:
-        query = [QueryParamModel(name=k, value=v) for k, v in args.query.items()]
+        query = [QueryParamModel(name=k, value=v, enabled=True) for k, v in args.query.items()]
     else:
         query = []
 
     if body:
         body = BodyModel(
-            data=[ItemModel(name=k, value=v) for k, v in args.body.items()],
+            data=[ItemModel(name=k, value=v, enabled=True) for k, v in args.body.items()],
         )
     else:
         body = BodyModel()
 
     if headers:
-        headers = [HeaderModel(name=k, value=v) for k, v in args.query.items()]
+        headers = [HeaderModel(name=k, value=v, enabled=True) for k, v in args.query.items()]
     else:
         headers = []
 
@@ -111,7 +108,20 @@ async def main(args):
             console.print('Headers:')
             console.print_json(data=dict(response.headers), indent=4)
         console.print('Body:')
-        console.print_json(data=response.json(), indent=4)  # todo add to config
+
+        match response.headers['Content-Type'].split('/'):
+            case ['application', subtype]:  # 'json' | 'x-www-form-urlencoded']:
+                console.print_json(data=response.json(), indent=4)  # todo add to config
+            case ['text', subtype]:
+                console.print(response.content)
+            case ['image', subtype]:
+                console.print(response.content)
+            case [type_, subtype]:
+                raise TypeError('Unsupported type %s/%s', type_, subtype)
+            case _:
+                return Exception('Unknown mime type')
+
+
 
 parser = argparse.ArgumentParser()
 parser.add_argument('-m', '--method', required=False,
